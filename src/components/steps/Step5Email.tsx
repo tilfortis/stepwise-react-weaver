@@ -101,7 +101,7 @@ const Step5Email: React.FC = () => {
           clientId: (s.supplier as Supplier).Id ?? (s.supplier as Supplier).id ?? null,
           sampleNumber: s.sampleNumber,
           annex: s.annex?.nr || null,
-          vadybininkas: (s.annex as Record<string, unknown>)?.vadybininkas as string || '',
+          vadybininkas: (s.annex as unknown as Record<string, unknown>)?.vadybininkas as string || '',
         })),
       };
       if (emailCc.trim()) payload.cc = emailCc.trim();
