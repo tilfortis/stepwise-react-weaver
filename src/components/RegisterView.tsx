@@ -16,7 +16,7 @@ const RegisterView: React.FC = () => {
     try {
       const rawRows = await fetchSamplesHistory(state.authToken, state.registerYearFilter);
       // Normalize rows (simplified version of the original normalization)
-      const normalized = (Array.isArray(rawRows) ? rawRows : []).map((row: Record<string, unknown>) => {
+      const normalized = (Array.isArray(rawRows) ? rawRows : []).map((row: any) => {
         const kodas = (row.kodas ?? row.code ?? row.sampleNumber ?? row.sample_number ?? '') as string;
         const vadybininkas = (row.vadybininkas ?? row.manager ?? '') as string;
         const statusNormalized = ((row.statusas ?? row.status ?? 'aktyvus') as string).toLowerCase();
@@ -81,8 +81,8 @@ const RegisterView: React.FC = () => {
         va = a.CreatedAt || a.createdAt || a.created_at;
         vb = b.CreatedAt || b.createdAt || b.created_at;
       } else {
-        va = (a as Record<string, unknown>)[key];
-        vb = (b as Record<string, unknown>)[key];
+        va = (a as any)[key];
+        vb = (b as any)[key];
       }
       const da = parseDateSafe(va as string);
       const db = parseDateSafe(vb as string);
