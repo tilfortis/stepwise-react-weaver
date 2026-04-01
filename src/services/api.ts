@@ -28,7 +28,7 @@ const ENDPOINTS = {
   sendResultsEmail: `${BASE}/send-sample-results-new`,
   sampleResult: `${BASE}/sample-result-new`,
   sampleResultFile: `${BASE}/sample-result-file-new`,
-  cancelSample: `${BASE}/cancel-sample-new`,
+  cancelSample: `${BASE}/cancel-parcel-new`,
   courierPackage: `${BASE}/courier/package`,
   exportExcel: `${BASE}/export-to-excel`,
   uiError: `${BASE}/UI/post-error`,

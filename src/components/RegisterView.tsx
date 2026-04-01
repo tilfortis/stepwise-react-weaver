@@ -1,9 +1,80 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAppContext } from '@/context/AppContext';
-import { fetchSamplesHistory, fetchSampleResult, downloadResultFile as downloadResultFileApi, sendResultsEmail, exportToExcel, cancelSample } from '@/services/api';
+import { fetchSamplesHistory, fetchSampleResult, downloadStickerWithAuth, cancelSample } from '@/services/api';
 import { formatDateYYYYMMDD, downloadBlob, checkValue, parseDateSafe } from '@/utils/helpers';
 import Spinner from '@/components/Spinner';
 import type { RegisterRow, RegisterSortKey, StatusFilter, ResultData } from '@/types';
+
+// ============================================================
+// Normalize API row → internal Lithuanian-named RegisterRow
+// ============================================================
+function normalizeRow(row: any): RegisterRow {
+  const clientId = row.client_id ?? row.clientId ?? null;
+  const clientName = row.client_name ?? row.clientName ?? '';
+  const pickupDate = row.pickup_date ?? row.pickupDate ?? null;
+  const responseDate = row.response_date ?? row.responseDate ?? null;
+  const warehouseName = row.warehouse_name ?? row.warehouseName ?? row.delivery_place ?? '';
+  const deliveryPlace = row.delivery_place ?? row.pristatymo_vieta ?? row.warehouse_name ?? '';
+  const annexNumber = row.annex_number ?? row.annexNumber ?? row.annex_id ?? '';
+  const resultSent = row.result_sent ?? row.resultSent ?? row.rezultatas_issiustas ?? null;
+  const courierCalled = row.courier_called ?? row.courierCalled ?? row.kurjeris_iskviestas ?? null;
+  const shipped = row.shipped ?? row.pristatyta ?? null;
+  const recipientEmail = row.recipient_email ?? row.recipientEmail ?? row.gavejo_pastas ?? '';
+  const manager = row.manager ?? row.vadybininkas ?? '–';
+  const variety = row.variety ?? row.product_group ?? row.veisle ?? '';
+  const shipmentNumber = row.shipment_number ?? row.siuntos_nr ?? row.lpexpress_id ?? '';
+  const note = row.note ?? row.pastaba ?? '';
+  const rawStatus = row.status ?? row.statusas ?? '';
+  const statusLower = typeof rawStatus === 'string' ? rawStatus.toLowerCase() : rawStatus;
+  const statusNormalized =
+    statusLower === 'canceled' || statusLower === 'cancelled'
+      ? 'anuliuotas'
+      : statusLower === 'active'
+        ? 'aktyvus'
+        : rawStatus;
+  const code = row.code ?? row.kodas ?? '';
+  const sampleQuantity = row.sample_quantity ?? row.kiekis ?? '';
+  const klientasManual =
+    row.klientas_manual !== undefined
+      ? row.klientas_manual
+      : !clientId && clientName
+        ? clientName
+        : '';
+
+  return {
+    ...row,
+    kodas: code,
+    klientas: clientName
+      ? { pavadinimas: clientName, Id: clientId }
+      : row.klientas ?? null,
+    klientas_manual: klientasManual,
+    vadybininkas: manager || '–',
+    CreatedAt: row.created_at ?? row.CreatedAt ?? pickupDate,
+    atsakymas: row.response ?? row.atsakymas ?? null,
+    atsakymo_data: responseDate,
+    kurjeris_iskviestas: courierCalled,
+    pristatyta: shipped,
+    rezultatas_issiustas: resultSent,
+    paemimo_data: pickupDate,
+    gavejo_pastas: recipientEmail,
+    statusas: statusNormalized,
+    sandelys: row.sandelys ?? warehouseName,
+    supplierLocation: row.supplierLocation ?? warehouseName,
+    elevatorLocation: row.elevatorLocation ?? warehouseName,
+    pristatymo_vieta: row.pristatymo_vieta ?? deliveryPlace,
+    priedo_pavadinimas: row.priedo_pavadinimas ?? annexNumber,
+    veisle: variety,
+    siuntos_nr: shipmentNumber,
+    pastaba: note,
+    issiusta:
+      row.issiusta !== undefined
+        ? row.issiusta
+        : row.shipment_label_id
+          ? true
+          : row.samples_sent ?? true,
+    kiekis: sampleQuantity,
+  } as RegisterRow;
+}
 
 const RegisterView: React.FC = () => {
   const { state, dispatch, customAlert, customConfirm } = useAppContext();
@@ -15,22 +86,12 @@ const RegisterView: React.FC = () => {
     setIsLoading(true);
     try {
       const rawRows = await fetchSamplesHistory(state.authToken, state.registerYearFilter);
-      // Normalize rows (simplified version of the original normalization)
-      const normalized = (Array.isArray(rawRows) ? rawRows : []).map((row: any) => {
-        const kodas = (row.kodas ?? row.code ?? row.sampleNumber ?? row.sample_number ?? '') as string;
-        const vadybininkas = (row.vadybininkas ?? row.manager ?? '') as string;
-        const statusNormalized = ((row.statusas ?? row.status ?? 'aktyvus') as string).toLowerCase();
-        return {
-          ...row,
-          kodas,
-          vadybininkas,
-          statusas: statusNormalized,
-          issiusta: row.issiusta !== undefined ? row.issiusta : (row.shipment_label_id ? true : (row.samples_sent ?? true)),
-        } as RegisterRow;
-      });
+      const normalized = (Array.isArray(rawRows) ? rawRows : []).map(normalizeRow);
       dispatch({ type: 'SET_REGISTER_ROWS', payload: normalized });
-    } catch (err) {
-      console.error('Klaida gaunant registrą:', err);
+    } catch (err: any) {
+      if (err.message && !err.message.includes('400')) {
+        console.error('Klaida gaunant registrą:', err);
+      }
     } finally {
       setIsLoading(false);
     }
@@ -65,7 +126,7 @@ const RegisterView: React.FC = () => {
       });
     }
 
-    // Year filtering is handled server-side via API query param
+    // Year filtering handled server-side via API query param
 
     // Sort
     rows.sort((a, b) => {
@@ -74,6 +135,16 @@ const RegisterView: React.FC = () => {
       if (key === 'CreatedAt') {
         va = a.CreatedAt || a.createdAt || a.created_at;
         vb = b.CreatedAt || b.createdAt || b.created_at;
+      } else if (key === 'busena') {
+        const oa = typeof a._busena === 'number' ? a._busena : 0;
+        const ob = typeof b._busena === 'number' ? b._busena : 0;
+        if (oa !== ob) return state.registerSortDir === 'asc' ? oa - ob : ob - oa;
+        return 0;
+      } else if (key === 'kurjeris') {
+        const oa = (a as any)._kurjeris || 0;
+        const ob = (b as any)._kurjeris || 0;
+        if (oa !== ob) return state.registerSortDir === 'asc' ? oa - ob : ob - oa;
+        return 0;
       } else {
         va = (a as any)[key];
         vb = (b as any)[key];
@@ -88,7 +159,7 @@ const RegisterView: React.FC = () => {
     });
 
     return rows;
-  }, [state.registerRows, state.registerAnnexFilter, state.registerStatusFilter, state.registerYearFilter, state.registerSortKey, state.registerSortDir]);
+  }, [state.registerRows, state.registerAnnexFilter, state.registerStatusFilter, state.registerSortKey, state.registerSortDir]);
 
   const handleSort = (key: RegisterSortKey) => {
     if (state.registerSortKey === key) {
@@ -117,6 +188,7 @@ const RegisterView: React.FC = () => {
   const handleExportExcel = async () => {
     if (!state.authToken) { customAlert('Reikalingas prieigos raktas eksportui.'); return; }
     try {
+      const { exportToExcel } = await import('@/services/api');
       const blob = await exportToExcel(state.authToken, {
         annex: state.registerAnnexFilter,
         status: state.registerStatusFilter,
@@ -130,18 +202,61 @@ const RegisterView: React.FC = () => {
     }
   };
 
+  const handleDownloadSampleSticker = async (sampleNumber: string) => {
+    try {
+      const blob = await downloadStickerWithAuth(state.authToken, 'sample', sampleNumber);
+      downloadBlob(blob, `meginio_lipdukas_${sampleNumber}.pdf`);
+    } catch {
+      customAlert('Nepavyko atsisiųsti lipduko.');
+    }
+  };
+
+  const handleCancelSample = (sampleCode: string) => {
+    customConfirm('Ar tikrai norite anuliuoti?', async (confirmed) => {
+      if (!confirmed) return;
+      try {
+        await cancelSample(state.authToken, sampleCode);
+        dispatch({
+          type: 'UPDATE_REGISTER_ROW',
+          payload: { code: sampleCode, updates: { statusas: 'anuliuotas' } },
+        });
+        customAlert('Mėginys sėkmingai anuliuotas.');
+      } catch {
+        customAlert('Nepavyko anuliuoti mėginio. Bandykite dar kartą.');
+      }
+    });
+  };
+
+  const handleUniversalEmail = () => {
+    // TODO: Implement universal email modal
+    customAlert('Pakartotinio laiško funkcija bus realizuota.');
+  };
+
+  const handleCallCourier = () => {
+    // TODO: Implement courier call modal
+    customAlert('Kurjerio kvietimo funkcija bus realizuota.');
+  };
+
   return (
     <div className="w-full max-w-none mx-auto px-4 py-1">
       <div className="bg-white p-4 rounded-xl shadow-lg">
         <h2 className="text-2xl font-bold text-gray-800 mb-4 text-center">Išsiųstų Mėginių Registras</h2>
 
         <div className="mb-4 flex items-center justify-between">
-          <button onClick={handleBackToMain} className="bg-gray-100 text-gray-800 font-semibold py-2 px-4 rounded-lg hover:bg-gray-200">
-            Atgal į procesą
-          </button>
+          <div className="flex items-center space-x-2">
+            <button onClick={handleBackToMain} className="bg-gray-100 text-gray-800 font-semibold py-2 px-4 rounded-lg hover:bg-gray-200">
+              Atgal į procesą
+            </button>
+          </div>
           <div className="flex items-center space-x-2">
             <button onClick={handleExportExcel} className="bg-green-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-green-700">
               Eksportas į Excel
+            </button>
+            <button onClick={handleUniversalEmail} className="bg-purple-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-purple-700">
+              Pakartotinis laiškas
+            </button>
+            <button onClick={handleCallCourier} className="bg-orange-600 text-white font-bold py-2 px-4 rounded-lg hover:bg-orange-700">
+              Iškviesti kurjerį
             </button>
           </div>
         </div>
@@ -178,16 +293,29 @@ const RegisterView: React.FC = () => {
                 </label>
               ))}
             </div>
-            <div className="flex items-center space-x-2">
-              <label className="text-sm font-medium text-gray-700">Metai:</label>
-              <input
-                type="number"
-                min={2020}
-                max={2035}
-                value={state.registerYearFilter}
-                onChange={(e) => dispatch({ type: 'SET_REGISTER_YEAR_FILTER', payload: e.target.value })}
-                className="w-20 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-              />
+            <div className="flex items-center space-x-3">
+              <div className="flex items-center space-x-2">
+                <label className="text-sm font-medium text-gray-700">Metai:</label>
+                <input
+                  type="number"
+                  min={2020}
+                  max={2035}
+                  value={state.registerYearFilter}
+                  onChange={(e) => dispatch({ type: 'SET_REGISTER_YEAR_FILTER', payload: e.target.value })}
+                  className="w-20 px-2 py-1 text-sm border border-gray-300 rounded focus:outline-none focus:ring-blue-500 focus:border-blue-500"
+                />
+              </div>
+              <a
+                href="https://lpexpress.lt/history"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="inline-flex items-center px-3 py-1 text-sm font-medium text-white bg-yellow-600 rounded hover:bg-yellow-700"
+              >
+                <svg width="16" height="16" viewBox="0 0 24 24" fill="currentColor" className="mr-2">
+                  <path d="M10 4H4c-1.1 0-1.99.9-1.99 2L2 18c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2h-8l-2-2z"/>
+                </svg>
+                Siuntos savitarna
+              </a>
             </div>
           </div>
         </div>
@@ -248,21 +376,21 @@ const RegisterView: React.FC = () => {
                     const siuntosNr = r.siuntos_nr || '–';
                     const yraAtsakymas = !!r.atsakymas;
                     const rezultatasIsSiustas = !!r.rezultatas_issiustas;
+                    const issiusta = r.issiusta !== undefined ? r.issiusta : true;
 
                     let busenaText = 'Neišsiųsta';
                     let busenaClass = 'bg-red-100 text-red-800';
                     if (rezultatasIsSiustas) { busenaText = 'Rezultatas išsiųstas'; busenaClass = 'bg-purple-100 text-purple-800'; }
                     else if (r.atsakymo_data) { busenaText = 'Rezultatas gautas'; busenaClass = 'bg-purple-100 text-purple-800'; }
-                    else if (r.issiusta) { busenaText = 'Siunta išsiųsta'; busenaClass = 'bg-green-100 text-green-800'; }
-
-                    const statusasText = rezultatasIsSiustas ? 'Užbaigtas' : r.statusas === 'anuliuotas' ? 'Anuliuotas' : 'Aktyvus';
-                    const rowClass = yraAtsakymas && !rezultatasIsSiustas ? 'bg-blue-50 border-l-2 border-blue-300 hover:bg-blue-100' : 'hover:bg-gray-50';
+                    else if (issiusta) { busenaText = 'Siunta išsiųsta'; busenaClass = 'bg-green-100 text-green-800'; }
 
                     const kurjerisIskviestas = !!r.kurjeris_iskviestas;
                     const pristatyta = !!r.pristatyta;
                     const isPaemimoOlder7 = !!r.paemimo_data && (Date.now() - new Date(r.paemimo_data).getTime()) / 86400000 > 7;
                     const kurjerisText = pristatyta || (kurjerisIskviestas && (r.atsakymo_data || isPaemimoOlder7)) ? 'Pristatyta' : kurjerisIskviestas ? 'Iškviestas' : 'Neiškviestas';
                     const kurjerisClass = kurjerisText === 'Pristatyta' ? 'bg-purple-100 text-purple-800' : kurjerisIskviestas ? 'bg-orange-100 text-orange-800' : 'bg-gray-100 text-gray-800';
+
+                    const rowClass = yraAtsakymas && !rezultatasIsSiustas ? 'bg-blue-50 border-l-2 border-blue-300 hover:bg-blue-100' : 'hover:bg-gray-50';
 
                     return (
                       <tr key={i} className={rowClass}>
@@ -280,14 +408,19 @@ const RegisterView: React.FC = () => {
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{paemimo}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm font-semibold text-gray-900">
-                          <span className="text-blue-600 hover:text-blue-800 cursor-pointer underline">{kodas}</span>
+                          <span
+                            className="text-blue-600 hover:text-blue-800 cursor-pointer underline"
+                            onClick={() => handleDownloadSampleSticker(kodas)}
+                          >
+                            {kodas}
+                          </span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800" title={pastaba}>{pastabaDisplay}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{tiekejas}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{paemimoVieta}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{siunciama}</td>
                         <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{priedas}</td>
-                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{veisle}</td>
+                        <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-800">{veisle || '–'}</td>
                         <td className="px-6 py-4 whitespace-nowrap">
                           <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${busenaClass}`}>{busenaText}</span>
                         </td>
@@ -297,9 +430,18 @@ const RegisterView: React.FC = () => {
                           <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${kurjerisClass}`}>{kurjerisText}</span>
                         </td>
                         <td className="px-6 py-4 whitespace-nowrap">
-                          <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                            statusasText === 'Užbaigtas' ? 'bg-blue-100 text-blue-800' : statusasText === 'Anuliuotas' ? 'bg-red-100 text-red-800' : 'bg-green-100 text-green-800'
-                          }`}>{statusasText}</span>
+                          {rezultatasIsSiustas ? (
+                            <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-blue-100 text-blue-800">Užbaigtas</span>
+                          ) : r.statusas === 'anuliuotas' ? (
+                            <span className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-red-100 text-red-800">Anuliuotas</span>
+                          ) : (
+                            <button
+                              onClick={() => handleCancelSample(kodas)}
+                              className="px-2 inline-flex text-xs leading-5 font-semibold rounded-full bg-green-100 text-green-800 hover:bg-green-200 cursor-pointer"
+                            >
+                              Aktyvus
+                            </button>
+                          )}
                         </td>
                       </tr>
                     );
@@ -332,7 +474,7 @@ const RegisterView: React.FC = () => {
                 <div className="space-y-4">
                   {resultModal.data.map((entry, ei) => (
                     <div key={ei}>
-                      <div className="text-lg font-semibold mb-2">Mėginio Nr.: {entry.sampleCode}</div>
+                      <div className="text-lg font-semibold mb-2">Mėginio Nr.: {entry.sampleCode || entry.sample_code || entry.kodas || entry.code}</div>
                       {entry.results.filter((r) => r.tipas === 'vm').length > 0 && (
                         <div className="mb-4">
                           <h4 className="font-semibold text-blue-700 mb-2">Viking Malt</h4>
