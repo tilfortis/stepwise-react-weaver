@@ -376,7 +376,7 @@ const RegisterView: React.FC = () => {
                     const siuntosNr = r.siuntos_nr || '–';
                     const yraAtsakymas = !!r.atsakymas;
                     const rezultatasIsSiustas = !!r.rezultatas_issiustas;
-                    const issiusta = r.issiunta !== undefined ? r.issiunta : (r.issiusta !== undefined ? r.issiusta : true);
+                    const issiusta = r.issiusta !== undefined ? r.issiusta : true;
 
                     let busenaText = 'Neišsiųsta';
                     let busenaClass = 'bg-red-100 text-red-800';
