@@ -204,7 +204,7 @@ const RegisterView: React.FC = () => {
 
   const handleDownloadSampleSticker = async (sampleNumber: string) => {
     try {
-      const blob = await downloadSticker(state.authToken, 'sample', [sampleNumber]);
+      const blob = await downloadStickerWithAuth(state.authToken, 'sample', [sampleNumber]);
       downloadBlob(blob, `meginio_lipdukas_${sampleNumber}.pdf`);
     } catch {
       customAlert('Nepavyko atsisiųsti lipduko.');
