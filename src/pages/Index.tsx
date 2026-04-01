@@ -1,16 +1,61 @@
-// Update this page (the content is just a fallback if you fail to update the page)
+import React from 'react';
+import { AppProvider, useAppContext } from '@/context/AppContext';
+import Header from '@/components/Header';
+import ProgressBar from '@/components/ProgressBar';
+import RegisterView from '@/components/RegisterView';
+import CustomModal from '@/components/modals/CustomModal';
+import Step1ScenarioSelection from '@/components/steps/Step1ScenarioSelection';
+import Step2DataEntry from '@/components/steps/Step2DataEntry';
+import Step2Manual from '@/components/steps/Step2Manual';
+import Step3Stickers from '@/components/steps/Step3Stickers';
+import Step4Shipment from '@/components/steps/Step4Shipment';
+import Step5Email from '@/components/steps/Step5Email';
+import Step6Success from '@/components/steps/Step6Success';
 
-// IMPORTANT: Fully REPLACE this with your own code
-const PlaceholderIndex = () => {
-  // PLACEHOLDER: Replace this entire return statement with the user's app.
-  // The inline background color is intentionally not part of the design system.
+const WizardContent: React.FC = () => {
+  const { state } = useAppContext();
+
+  if (state.view === 'register') {
+    return <RegisterView />;
+  }
+
+  const renderStep = () => {
+    switch (state.currentStep) {
+      case 1:
+        return <Step1ScenarioSelection />;
+      case 2:
+        return state.selectedScenario === 'manual' ? <Step2Manual /> : <Step2DataEntry />;
+      case 3:
+        return <Step3Stickers />;
+      case 4:
+        return <Step4Shipment />;
+      case 5:
+        return <Step5Email />;
+      case 6:
+        return <Step6Success />;
+      default:
+        return <Step1ScenarioSelection />;
+    }
+  };
+
   return (
-    <div className="flex min-h-screen items-center justify-center" style={{ backgroundColor: '#fcfbf8' }}>
-      <img data-lovable-blank-page-placeholder="REMOVE_THIS" src="/placeholder.svg" alt="Your app will live here!" />
+    <div className="min-h-screen bg-gray-100 py-8 px-4">
+      <div className="max-w-5xl mx-auto">
+        <Header />
+        <ProgressBar />
+        {renderStep()}
+      </div>
+      <CustomModal />
     </div>
   );
 };
 
-const Index = PlaceholderIndex;
+const Index: React.FC = () => {
+  return (
+    <AppProvider>
+      <WizardContent />
+    </AppProvider>
+  );
+};
 
 export default Index;

@@ -81,8 +81,8 @@ const RegisterView: React.FC = () => {
         va = a.CreatedAt || a.createdAt || a.created_at;
         vb = b.CreatedAt || b.createdAt || b.created_at;
       } else {
-        va = (a as Record<string, unknown>)[key];
-        vb = (b as Record<string, unknown>)[key];
+        va = (a as any)[key];
+        vb = (b as any)[key];
       }
       const da = parseDateSafe(va as string);
       const db = parseDateSafe(vb as string);
