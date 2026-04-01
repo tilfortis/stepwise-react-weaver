@@ -65,13 +65,7 @@ const RegisterView: React.FC = () => {
       });
     }
 
-    if (state.registerYearFilter) {
-      rows = rows.filter((r) => {
-        const raw = r.CreatedAt || r.createdAt || r.created_at || '';
-        const d = formatDateYYYYMMDD(raw as string);
-        return d.substring(0, 4) === state.registerYearFilter;
-      });
-    }
+    // Year filtering is handled server-side via API query param
 
     // Sort
     rows.sort((a, b) => {
