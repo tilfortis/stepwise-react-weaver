@@ -1,6 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { useAppContext } from '@/context/AppContext';
-import { fetchSamplesHistory, fetchSampleResult, downloadSticker, cancelSample } from '@/services/api';
+import { fetchSamplesHistory, fetchSampleResult, downloadStickerWithAuth, cancelSample } from '@/services/api';
 import { formatDateYYYYMMDD, downloadBlob, checkValue, parseDateSafe } from '@/utils/helpers';
 import Spinner from '@/components/Spinner';
 import type { RegisterRow, RegisterSortKey, StatusFilter, ResultData } from '@/types';
