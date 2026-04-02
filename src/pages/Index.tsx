@@ -4,6 +4,8 @@ import Header from '@/components/Header';
 import ProgressBar from '@/components/ProgressBar';
 import RegisterView from '@/components/RegisterView';
 import CustomModal from '@/components/modals/CustomModal';
+import UniversalEmailModal from '@/components/modals/UniversalEmailModal';
+import CourierModal from '@/components/modals/CourierModal';
 import Step1ScenarioSelection from '@/components/steps/Step1ScenarioSelection';
 import Step2DataEntry from '@/components/steps/Step2DataEntry';
 import Step2Manual from '@/components/steps/Step2Manual';
