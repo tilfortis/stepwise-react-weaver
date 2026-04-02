@@ -17,40 +17,41 @@ import Step6Success from '@/components/steps/Step6Success';
 const WizardContent: React.FC = () => {
   const { state } = useAppContext();
 
-  if (state.view === 'register') {
-    return <RegisterView />;
-  }
-
-  const renderStep = () => {
-    switch (state.currentStep) {
-      case 1:
-        return <Step1ScenarioSelection />;
-      case 2:
-        return state.selectedScenario === 'manual' ? <Step2Manual /> : <Step2DataEntry />;
-      case 3:
-        return <Step3Stickers />;
-      case 4:
-        return <Step4Shipment />;
-      case 5:
-        return <Step5Email />;
-      case 6:
-        return <Step6Success />;
-      default:
-        return <Step1ScenarioSelection />;
+  const renderMain = () => {
+    if (state.view === 'register') {
+      return <RegisterView />;
     }
+
+    const renderStep = () => {
+      switch (state.currentStep) {
+        case 1: return <Step1ScenarioSelection />;
+        case 2: return state.selectedScenario === 'manual' ? <Step2Manual /> : <Step2DataEntry />;
+        case 3: return <Step3Stickers />;
+        case 4: return <Step4Shipment />;
+        case 5: return <Step5Email />;
+        case 6: return <Step6Success />;
+        default: return <Step1ScenarioSelection />;
+      }
+    };
+
+    return (
+      <div className="min-h-screen bg-gray-100 py-8 px-4">
+        <div className="max-w-5xl mx-auto">
+          <Header />
+          <ProgressBar />
+          {renderStep()}
+        </div>
+      </div>
+    );
   };
 
   return (
-    <div className="min-h-screen bg-gray-100 py-8 px-4">
-      <div className="max-w-5xl mx-auto">
-        <Header />
-        <ProgressBar />
-        {renderStep()}
-      </div>
+    <>
+      {renderMain()}
       <CustomModal />
       <UniversalEmailModal />
       <CourierModal />
-    </div>
+    </>
   );
 };
 
