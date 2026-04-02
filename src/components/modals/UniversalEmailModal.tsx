@@ -1,45 +1,126 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useAppContext } from '@/context/AppContext';
-import { sendResultsEmail } from '@/services/api';
+import { sendEmail } from '@/services/api';
 import Spinner from '@/components/Spinner';
+import { formatDateYYYYMMDD } from '@/utils/helpers';
 import type { RegisterRow } from '@/types';
 
 const UniversalEmailModal: React.FC = () => {
   const { state, dispatch, customAlert } = useAppContext();
-  const [selectedCode, setSelectedCode] = useState('');
+  const [filter, setFilter] = useState('');
+  const [selectedCodes, setSelectedCodes] = useState<Set<string>>(new Set());
+  const [to, setTo] = useState('');
+  const [cc, setCc] = useState('');
+  const [subject, setSubject] = useState('Mėginių paėmimas');
+  const [body, setBody] = useState('');
   const [isSending, setIsSending] = useState(false);
 
-  if (state.modal.type !== 'universalEmail') return null;
+  const isOpen = state.modal.type === 'universalEmail';
 
-  const rows = (state.modal.data?.rows as RegisterRow[]) || state.registerRows;
+  // Get eligible rows (active, with email)
+  const eligibleRows = useMemo(() => {
+    if (!isOpen) return [];
+    const rows = state.registerRows.filter(
+      (r) => r.kodas && r.statusas !== 'anuliuotas'
+    );
+    if (!filter) return rows;
+    const q = filter.toLowerCase();
+    return rows.filter((r) => {
+      const code = (r.kodas || '').toLowerCase();
+      const client = (r.klientas?.pavadinimas || r.klientas_manual || '').toLowerCase();
+      return code.includes(q) || client.includes(q);
+    });
+  }, [isOpen, state.registerRows, filter]);
 
-  // Only show rows that have an email and are active (not cancelled/completed)
-  const eligibleRows = rows.filter(
-    (r) => r.gavejo_pastas && r.statusas !== 'anuliuotas' && r.kodas
-  );
+  // Build email body when selection changes
+  useEffect(() => {
+    if (!isOpen) return;
+    const selected = eligibleRows.filter((r) => selectedCodes.has(r.kodas));
+    const today = new Date();
+    const dateStr = formatDateYYYYMMDD(today.toISOString());
 
-  const selectedRow = eligibleRows.find((r) => r.kodas === selectedCode);
+    let sampleLines = '- (Mėginiai nepasirinkti – papildykite sąrašą)';
+    if (selected.length > 0) {
+      sampleLines = selected
+        .map((r) => {
+          const client = r.klientas?.pavadinimas || r.klientas_manual || '–';
+          return `- ${r.kodas} (${client})`;
+        })
+        .join('\n');
+    }
+
+    const template = `Sveiki,
+
+Informuojame, kad ${dateStr} | 12:00-13:30 bus paimami šie miežių mėginiai:
+${sampleLines}
+
+Kurjeris atvyks ${dateStr} | 12:00-13:30 | ____.
+
+Primename, kad adreso kortelės lipdukas klijuojamas ant siuntos kurjeriui.
+
+Svarbu: Lipdukas mėginiui yra klijuojamas ant miežių mėginio maišelio (0.5 kg), kuris turi būti pažymėtas nenutrinamu žymekliu – tiekėjo pavadinimas, sutarties priedo numeris ir veislė.
+
+Pagarbiai,
+Baltijos Javai`;
+
+    setBody(template);
+
+    // Auto-fill "to" from first selected row's email
+    if (selected.length > 0 && !to) {
+      const firstEmail = selected[0].gavejo_pastas;
+      if (firstEmail) setTo(firstEmail);
+    }
+  }, [selectedCodes, eligibleRows, isOpen]);
+
+  if (!isOpen) return null;
+
+  const toggleCode = (code: string) => {
+    setSelectedCodes((prev) => {
+      const next = new Set(prev);
+      if (next.has(code)) next.delete(code);
+      else next.add(code);
+      return next;
+    });
+  };
 
   const handleClose = () => {
+    setFilter('');
+    setSelectedCodes(new Set());
+    setTo('');
+    setCc('');
+    setSubject('Mėginių paėmimas');
+    setBody('');
     dispatch({ type: 'HIDE_MODAL' });
   };
 
   const handleSend = async () => {
-    if (!selectedRow || !selectedRow.gavejo_pastas) {
-      customAlert('Pasirinkite mėginį su gavėjo el. paštu.');
+    if (!to.trim()) {
+      customAlert('Įveskite gavėjo el. pašto adresą.');
       return;
     }
+    const selected = eligibleRows.filter((r) => selectedCodes.has(r.kodas));
+    if (selected.length === 0) {
+      customAlert('Pasirinkite bent vieną mėginį.');
+      return;
+    }
+
     setIsSending(true);
     try {
-      await sendResultsEmail(state.authToken, {
-        sample_id: selectedRow.kodas,
-        to: selectedRow.gavejo_pastas,
-        subject: `Mėginio ${selectedRow.kodas} rezultatai`,
-        body: `Siunčiame mėginio ${selectedRow.kodas} rezultatus.`,
-        attachments: [],
+      await sendEmail(state.authToken, {
+        scenario: 'universal',
+        to: to.trim(),
+        cc: cc.trim() || undefined,
+        subject,
+        body,
+        samples: selected.map((r) => ({
+          clientId: r.klientas?.Id ?? null,
+          sampleNumber: r.kodas,
+          annex: r.priedo_pavadinimas || null,
+          vadybininkas: r.vadybininkas || '',
+        })),
       });
-      customAlert(`Laiškas sėkmingai išsiųstas adresu ${selectedRow.gavejo_pastas}`);
-      dispatch({ type: 'HIDE_MODAL' });
+      customAlert('Laiškas sėkmingai išsiųstas!');
+      handleClose();
     } catch {
       customAlert('Nepavyko išsiųsti laiško. Bandykite dar kartą.');
     } finally {
@@ -49,9 +130,10 @@ const UniversalEmailModal: React.FC = () => {
 
   return (
     <div className="fixed inset-0 bg-gray-600 bg-opacity-50 overflow-y-auto h-full w-full z-[70] flex items-center justify-center">
-      <div className="relative mx-auto p-6 border w-full max-w-lg shadow-lg rounded-xl bg-white">
-        <div className="flex justify-between items-center mb-4">
-          <h3 className="text-lg font-semibold text-gray-900">Pakartotinis laiškas</h3>
+      <div className="relative mx-auto p-6 border w-full max-w-4xl shadow-lg rounded-xl bg-white">
+        {/* Header */}
+        <div className="flex justify-between items-center mb-5">
+          <h3 className="text-xl font-bold text-gray-900">Pakartotinis laiško siuntimas</h3>
           <button onClick={handleClose} className="text-gray-400 hover:text-gray-600">
             <svg className="h-6 w-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M6 18L18 6M6 6l12 12" />
@@ -59,43 +141,136 @@ const UniversalEmailModal: React.FC = () => {
           </button>
         </div>
 
-        <div className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Pasirinkite mėginį</label>
-            <select
-              value={selectedCode}
-              onChange={(e) => setSelectedCode(e.target.value)}
-              className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500"
-            >
-              <option value="">-- Pasirinkite --</option>
-              {eligibleRows.map((r) => (
-                <option key={r.kodas} value={r.kodas}>
-                  {r.kodas} — {r.klientas?.pavadinimas || r.klientas_manual || '–'} ({r.gavejo_pastas})
-                </option>
-              ))}
-            </select>
+        <div className="flex gap-6">
+          {/* Left side - sample list */}
+          <div className="w-1/2">
+            <label className="block text-sm font-semibold text-gray-700 mb-1">Filtruoti mėginius</label>
+            <div className="flex gap-2 mb-2">
+              <input
+                type="text"
+                value={filter}
+                onChange={(e) => setFilter(e.target.value)}
+                placeholder="Ieškoti pagal mėginio nr. ar tiekėją..."
+                className="flex-1 px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 text-sm"
+              />
+              <button
+                onClick={() => { setFilter(''); setSelectedCodes(new Set()); }}
+                className="px-3 py-2 bg-gray-100 text-gray-700 text-sm font-medium rounded-md hover:bg-gray-200 border border-gray-300"
+              >
+                Išvalyti
+              </button>
+            </div>
+
+            <div className="text-sm text-gray-600 mb-2">
+              Pasirinkta mėginių: <strong>{selectedCodes.size}</strong>
+            </div>
+
+            <div className="border border-gray-200 rounded-lg overflow-y-auto" style={{ maxHeight: '400px' }}>
+              {eligibleRows.length === 0 ? (
+                <div className="text-center text-gray-400 py-6 text-sm">Mėginių nerasta.</div>
+              ) : (
+                eligibleRows.map((r) => {
+                  const code = r.kodas;
+                  const client = r.klientas?.pavadinimas || r.klientas_manual || '–';
+                  const pickupDate = formatDateYYYYMMDD(r.paemimo_data as string);
+                  const annex = r.priedo_pavadinimas || '';
+                  const note = r.pastaba || r.note || '';
+                  const isChecked = selectedCodes.has(code);
+
+                  return (
+                    <div
+                      key={code}
+                      className={`border-b border-gray-200 last:border-b-0 px-4 py-3 cursor-pointer hover:bg-gray-50 ${isChecked ? 'bg-blue-50' : ''}`}
+                      onClick={() => toggleCode(code)}
+                    >
+                      <div className="flex items-start justify-between">
+                        <div className="flex items-start gap-3">
+                          <input
+                            type="checkbox"
+                            checked={isChecked}
+                            onChange={() => toggleCode(code)}
+                            className="mt-1 h-4 w-4 text-blue-600 border-gray-300 rounded"
+                            onClick={(e) => e.stopPropagation()}
+                          />
+                          <div>
+                            <div className="font-semibold text-gray-800 text-sm">{client}</div>
+                            <div className="font-bold text-gray-900 text-sm mt-0.5">{code}</div>
+                            <div className="text-xs text-gray-500 mt-0.5">
+                              {annex && `Sutarties priedas: ${annex}`}
+                              {annex && note && ' • '}
+                              {note && `Pastaba: ${note}`}
+                            </div>
+                          </div>
+                        </div>
+                        <div className="text-xs text-gray-500 whitespace-nowrap ml-2">
+                          Paėmimo data: {pickupDate}
+                        </div>
+                      </div>
+                    </div>
+                  );
+                })
+              )}
+            </div>
           </div>
 
-          {selectedRow && (
-            <div className="bg-gray-50 rounded-lg p-3 text-sm space-y-1">
-              <div><span className="font-medium">Mėginys:</span> {selectedRow.kodas}</div>
-              <div><span className="font-medium">Gavėjas:</span> {selectedRow.gavejo_pastas}</div>
-              <div><span className="font-medium">Tiekėjas:</span> {selectedRow.klientas?.pavadinimas || selectedRow.klientas_manual || '–'}</div>
+          {/* Right side - email form */}
+          <div className="w-1/2 space-y-3">
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Kam</label>
+              <input
+                type="email"
+                value={to}
+                onChange={(e) => setTo(e.target.value)}
+                placeholder="gavėjas@example.com"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 text-sm"
+              />
             </div>
-          )}
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">CC</label>
+              <input
+                type="email"
+                value={cc}
+                onChange={(e) => setCc(e.target.value)}
+                placeholder="papildomi.gavejai@example.com"
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Tema</label>
+              <input
+                type="text"
+                value={subject}
+                onChange={(e) => setSubject(e.target.value)}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-semibold text-gray-700 mb-1">Laiško tekstas</label>
+              <textarea
+                value={body}
+                onChange={(e) => setBody(e.target.value)}
+                rows={14}
+                className="w-full px-3 py-2 border border-gray-300 rounded-md shadow-sm focus:outline-none focus:ring-blue-500 focus:border-blue-500 text-sm font-mono"
+              />
+              <p className="text-xs text-gray-400 mt-1">
+                Turinys automatiškai užpildomas pagal pasirinktus mėginius, tačiau galite jį redaguoti.
+              </p>
+            </div>
+          </div>
         </div>
 
-        <div className="mt-6 flex justify-end space-x-3">
-          <button onClick={handleClose} className="px-4 py-2 bg-gray-200 text-gray-800 font-medium rounded-lg hover:bg-gray-300">
+        {/* Footer */}
+        <div className="mt-5 flex justify-end space-x-3">
+          <button onClick={handleClose} className="px-5 py-2 bg-gray-100 text-gray-800 font-medium rounded-lg hover:bg-gray-200 border border-gray-300">
             Atšaukti
           </button>
           <button
             onClick={handleSend}
-            disabled={!selectedCode || isSending}
-            className="px-4 py-2 bg-purple-600 text-white font-medium rounded-lg hover:bg-purple-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center"
+            disabled={isSending}
+            className="px-5 py-2 bg-green-600 text-white font-semibold rounded-lg hover:bg-green-700 disabled:opacity-50 disabled:cursor-not-allowed flex items-center gap-2"
           >
             {isSending && <Spinner />}
-            {isSending ? 'Siunčiama...' : 'Siųsti laišką'}
+            {isSending ? 'Siunčiama...' : 'Siųsti'}
           </button>
         </div>
       </div>
