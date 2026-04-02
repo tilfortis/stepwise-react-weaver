@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { useAppContext } from '@/context/AppContext';
 import { sendResultsEmail } from '@/services/api';
 import Spinner from '@/components/Spinner';

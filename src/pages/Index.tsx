@@ -48,6 +48,8 @@ const WizardContent: React.FC = () => {
         {renderStep()}
       </div>
       <CustomModal />
+      <UniversalEmailModal />
+      <CourierModal />
     </div>
   );
 };
