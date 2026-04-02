@@ -228,13 +228,17 @@ const RegisterView: React.FC = () => {
   };
 
   const handleUniversalEmail = () => {
-    // TODO: Implement universal email modal
-    customAlert('Pakartotinio laiško funkcija bus realizuota.');
+    dispatch({
+      type: 'SHOW_MODAL',
+      payload: { type: 'universalEmail', title: 'Pakartotinis laiškas', data: { rows: filteredRows } },
+    });
   };
 
   const handleCallCourier = () => {
-    // TODO: Implement courier call modal
-    customAlert('Kurjerio kvietimo funkcija bus realizuota.');
+    dispatch({
+      type: 'SHOW_MODAL',
+      payload: { type: 'courier', title: 'Iškviesti kurjerį' },
+    });
   };
 
   return (
