@@ -294,7 +294,12 @@ export async function fetchSamplesHistory(token: string, year?: string): Promise
     headers: { accept: 'application/json', Authorization: token },
   });
   if (!resp.ok) throw new Error(`HTTP ${resp.status}`);
-  return resp.json();
+  const json = await resp.json();
+  // API may return { data: [...] } or plain array
+  if (Array.isArray(json)) return json;
+  if (json && Array.isArray(json.data)) return json.data;
+  if (Array.isArray(json?.[0])) return json[0];
+  return [];
 }
 
 // ============================================================
