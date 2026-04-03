@@ -169,46 +169,81 @@ Baltijos Javai`;
               {eligibleRows.length === 0 ? (
                 <div className="text-center text-gray-400 py-6 text-sm">Mėginių nerasta.</div>
               ) : (
-                eligibleRows.map((r) => {
-                  const code = r.kodas;
-                  const client = r.klientas?.pavadinimas || r.klientas_manual || '–';
-                  const pickupDate = formatDateYYYYMMDD(r.paemimo_data as string);
-                  const annex = r.priedo_pavadinimas || '';
-                  const note = r.pastaba || r.note || '';
-                  const isChecked = selectedCodes.has(code);
+                (() => {
+                  // Group rows by client + pickup date
+                  const groups: { key: string; client: string; pickupDate: string; rows: typeof eligibleRows }[] = [];
+                  const groupMap = new Map<string, typeof groups[0]>();
+                  eligibleRows.forEach((r) => {
+                    const client = r.klientas?.pavadinimas || r.klientas_manual || '–';
+                    const pickupDate = formatDateYYYYMMDD(r.paemimo_data as string);
+                    const key = `${client}||${pickupDate}`;
+                    let group = groupMap.get(key);
+                    if (!group) {
+                      group = { key, client, pickupDate, rows: [] };
+                      groupMap.set(key, group);
+                      groups.push(group);
+                    }
+                    group.rows.push(r);
+                  });
 
-                  return (
-                    <div
-                      key={code}
-                      className={`border-b border-gray-200 last:border-b-0 px-4 py-3 cursor-pointer hover:bg-gray-50 ${isChecked ? 'bg-blue-50' : ''}`}
-                      onClick={() => toggleCode(code)}
-                    >
-                      <div className="flex items-start justify-between">
-                        <div className="flex items-start gap-3">
-                          <input
-                            type="checkbox"
-                            checked={isChecked}
-                            onChange={() => toggleCode(code)}
-                            className="mt-1 h-4 w-4 text-blue-600 border-gray-300 rounded"
-                            onClick={(e) => e.stopPropagation()}
-                          />
-                          <div>
-                            <div className="font-semibold text-gray-800 text-sm">{client}</div>
-                            <div className="font-bold text-gray-900 text-sm mt-0.5">{code}</div>
-                            <div className="text-xs text-gray-500 mt-0.5">
-                              {annex && `Sutarties priedas: ${annex}`}
-                              {annex && note && ' • '}
-                              {note && `Pastaba: ${note}`}
-                            </div>
+                  return groups.map((group) => {
+                    const groupCodes = group.rows.map((r) => r.kodas);
+                    const allChecked = groupCodes.every((c) => selectedCodes.has(c));
+                    const toggleGroup = () => {
+                      setSelectedCodes((prev) => {
+                        const next = new Set(prev);
+                        if (allChecked) {
+                          groupCodes.forEach((c) => next.delete(c));
+                        } else {
+                          groupCodes.forEach((c) => next.add(c));
+                        }
+                        return next;
+                      });
+                    };
+
+                    return (
+                      <div key={group.key} className="border-b border-gray-200 last:border-b-0">
+                        {/* Group header */}
+                        <div
+                          className={`flex items-center justify-between px-4 py-3 cursor-pointer hover:bg-gray-50 ${allChecked ? 'bg-blue-50' : 'bg-gray-50'}`}
+                          onClick={toggleGroup}
+                        >
+                          <div className="flex items-center gap-3">
+                            <input
+                              type="checkbox"
+                              checked={allChecked}
+                              onChange={toggleGroup}
+                              className="h-4 w-4 text-blue-600 border-gray-300 rounded"
+                              onClick={(e) => e.stopPropagation()}
+                            />
+                            <span className="font-bold text-gray-800 text-sm">{group.client}</span>
                           </div>
+                          <span className="text-xs text-gray-500 whitespace-nowrap">Paėmimo data: {group.pickupDate}</span>
                         </div>
-                        <div className="text-xs text-gray-500 whitespace-nowrap ml-2">
-                          Paėmimo data: {pickupDate}
-                        </div>
+                        {/* Sample rows */}
+                        {group.rows.map((r) => {
+                          const code = r.kodas;
+                          const annex = r.priedo_pavadinimas || '';
+                          const note = r.pastaba || r.note || '';
+                          const isChecked = selectedCodes.has(code);
+                          return (
+                            <div
+                              key={code}
+                              className={`pl-11 pr-4 py-2 cursor-pointer hover:bg-gray-50 border-t border-gray-100 ${isChecked ? 'bg-blue-50' : ''}`}
+                              onClick={() => toggleCode(code)}
+                            >
+                              <div className="font-bold text-gray-900 text-sm">{code}</div>
+                              <div className="text-xs text-gray-500 mt-0.5">
+                                {annex ? `Sutarties priedas: ${annex}` : 'Sutarties priedas: Nėra'}
+                                {note && ` • Pastaba: ${note}`}
+                              </div>
+                            </div>
+                          );
+                        })}
                       </div>
-                    </div>
-                  );
-                })
+                    );
+                  });
+                })()
               )}
             </div>
           </div>
