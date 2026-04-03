@@ -20,16 +20,20 @@ const UniversalEmailModal: React.FC = () => {
   // Get eligible rows (active, with email)
   const eligibleRows = useMemo(() => {
     if (!isOpen) return [];
-    const rows = state.registerRows.filter(
+    let rows = state.registerRows.filter(
       (r) => r.kodas && r.statusas !== 'anuliuotas'
     );
-    if (!filter) return rows;
-    const q = filter.toLowerCase();
-    return rows.filter((r) => {
-      const code = (r.kodas || '').toLowerCase();
-      const client = (r.klientas?.pavadinimas || r.klientas_manual || '').toLowerCase();
-      return code.includes(q) || client.includes(q);
-    });
+    if (filter) {
+      const q = filter.toLowerCase();
+      rows = rows.filter((r) => {
+        const code = (r.kodas || '').toLowerCase();
+        const client = (r.klientas?.pavadinimas || r.klientas_manual || '').toLowerCase();
+        return code.includes(q) || client.includes(q);
+      });
+    }
+    // Sort descending by code
+    rows.sort((a, b) => (b.kodas || '').localeCompare(a.kodas || '', undefined, { numeric: true }));
+    return rows;
   }, [isOpen, state.registerRows, filter]);
 
   // Build email body when selection changes
