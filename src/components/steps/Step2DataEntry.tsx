@@ -385,7 +385,7 @@ const Step2DataEntry: React.FC = () => {
 
       <div className="mt-8 flex justify-between">
         <button
-          onClick={() => dispatch({ type: 'SET_STEP', payload: 1 })}
+          onClick={() => dispatch({ type: 'RESET_WIZARD' })}
           className="bg-gray-200 text-gray-800 font-bold py-2 px-6 rounded-lg hover:bg-gray-300"
         >
           Atgal

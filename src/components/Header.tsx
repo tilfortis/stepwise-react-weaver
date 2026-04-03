@@ -9,7 +9,7 @@ const Header: React.FC = () => {
   };
 
   const handleGoStart = () => {
-    dispatch({ type: 'SET_STEP', payload: 1 });
+    dispatch({ type: 'RESET_WIZARD' });
   };
 
   if (state.view !== 'process') return null;
