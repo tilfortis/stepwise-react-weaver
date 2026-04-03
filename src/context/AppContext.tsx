@@ -163,8 +163,24 @@ function appReducer(state: AppState, action: AppAction): AppState {
       return { ...state, currentStep: action.payload };
     case 'SET_AUTH_TOKEN':
       return { ...state, authToken: action.payload };
-    case 'SET_SCENARIO':
-      return { ...state, selectedScenario: action.payload.value, selectedScenarioText: action.payload.text };
+    case 'SET_SCENARIO': {
+      const scenarioToday = new Date();
+      const scenarioISO = `${scenarioToday.getFullYear()}-${String(scenarioToday.getMonth() + 1).padStart(2, '0')}-${String(scenarioToday.getDate()).padStart(2, '0')}`;
+      return {
+        ...state,
+        selectedScenario: action.payload.value,
+        selectedScenarioText: action.payload.text,
+        selectedSamples: [],
+        selectedElevator: null,
+        tempSelectedSupplier: null,
+        tempSelectedAnnex: null,
+        shipmentForm: { shipCity: '', shipStreet: '', shipBuilding: '', shipPostal: '', shipName: '', shipPhone: '', shipWeight: '', shipParts: '' },
+        manualRecipient: { key: null, name: null, address: null, contact: null, phone: null },
+        omnivaGenerated: false,
+        isManualOnlyLabel: false,
+        pickupDate: scenarioISO,
+      };
+    }
     case 'SET_SUPPLIERS':
       return { ...state, suppliers: action.payload };
     case 'SET_ELEVATORS':
