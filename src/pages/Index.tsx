@@ -49,6 +49,7 @@ const WizardContent: React.FC = () => {
   return (
     <>
       {renderMain()}
+      <AuthTokenModal />
       <CustomModal />
       <UniversalEmailModal />
       <CourierModal />
