@@ -32,7 +32,7 @@ const UniversalEmailModal: React.FC = () => {
       });
     }
     // Sort descending by code
-    rows.sort((a, b) => (b.kodas || '').localeCompare(a.kodas || '', undefined, { numeric: true }));
+    rows.sort((a, b) => (b.paemimo_data || '').localeCompare(a.paemimo_data || ''));
     return rows;
   }, [isOpen, state.registerRows, filter]);
 
