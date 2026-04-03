@@ -48,24 +48,37 @@ const UniversalEmailModal: React.FC = () => {
       sampleLines = selected
         .map((r) => {
           const client = r.klientas?.pavadinimas || r.klientas_manual || '–';
-          return `- ${r.kodas} (${client})`;
+          const vadybininkas = r.vadybininkas || '';
+          const annex = r.priedo_pavadinimas || '';
+          const note = r.pastaba || r.note || '';
+          let line = `- ${client}`;
+          if (vadybininkas) line += ` (${vadybininkas})`;
+          if (annex) line += ` (Sutarties priedas: ${annex})`;
+          if (note) line += ` (Pastaba: ${note})`;
+          return line;
         })
         .join('\n');
     }
 
+    const pickupDate = selected.length > 0 ? formatDateYYYYMMDD(selected[0].paemimo_data as string) : dateStr;
+
     const template = `Sveiki,
 
-Informuojame, kad ${dateStr} | 12:00-13:30 bus paimami šie miežių mėginiai:
+Informuojame, kad ${pickupDate} bus paimami šie miežių mėginiai:
 ${sampleLines}
 
-Kurjeris atvyks ${dateStr} | 12:00-13:30 | ____.
+Kurjeris atvyks ${pickupDate} | 12:00-13:30 | ____.
 
 Primename, kad adreso kortelės lipdukas klijuojamas ant siuntos kurjeriui.
 
-Svarbu: Lipdukas mėginiui yra klijuojamas ant miežių mėginio maišelio (0.5 kg), kuris turi būti pažymėtas nenutrinamu žymekliu – tiekėjo pavadinimas, sutarties priedo numeris ir veislė.
+Svarbu: Lipdukas mėginiui yra klijuojamas ant miežių mėginio pavyzdžio (2 kg). Jeigu mėginys bus be lipduko, kuris yra sukurtas jus identifikuoti, tyrimas laboratorijoje nebus atliekamas.
 
-Pagarbiai,
-Baltijos Javai`;
+Pagarbiai/Kind regards,
+Renata Bernotienė
+Logistikos administratorė
+UAB "Baltijos javai"
+Tel. Nr.: +37069858747
+Email.: info@baltijosjavai.lt`;
 
     setBody(template);
 
