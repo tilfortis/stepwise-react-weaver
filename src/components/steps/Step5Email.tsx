@@ -16,7 +16,7 @@ const Step5Email: React.FC = () => {
   const [cooldownSeconds, setCooldownSeconds] = useState(5);
   const cooldownRef = useRef<ReturnType<typeof setInterval> | null>(null);
 
-  // Initialize email fields
+  // Build email fields from current state
   useEffect(() => {
     const uniqueEmails =
       state.selectedScenario === 'manual'
@@ -27,17 +27,28 @@ const Step5Email: React.FC = () => {
     const sampleNumbers = state.selectedSamples.map((s) => s.sampleNumber).join(', ');
     setEmailSubject(`Mėginių paėmimas - ${sampleNumbers}`);
 
-    const firstSupplier = state.selectedSamples[0]?.supplier;
-    const supplierName = firstSupplier?.name || 'Tiekėjas';
     const dateDisplay = state.pickupDate
       ? new Date(state.pickupDate).toLocaleDateString('lt-LT')
       : new Date().toLocaleDateString('lt-LT');
 
-    setEmailBody(
-      `Sveiki,\n\nSiunčiu mėginių (${sampleNumbers}) paėmimo informaciją.\nKurjeris atvyks ${dateDisplay}.\n\nPagarbiai/Kind regards,\nRenata Bernotienė\nLogistikos administratorė\nUAB "Baltijos javai"\nTel. Nr.: +37069858747\nEmail.: info@baltijosjavai.lt`
-    );
+    const sampleLines = state.selectedSamples.map((s) => {
+      const supplier = s.supplier?.name || '';
+      const annexNr = s.annex?.nr || '';
+      const variety = s.annex?.veisle || s.annex?.variety || '';
+      const note = s.note || '';
+      let line = `- ${s.sampleNumber}: ${supplier}, Priedas: ${annexNr}`;
+      if (variety) line += `, Veislė: ${variety}`;
+      if (note) line += ` (${note})`;
+      return line;
+    }).join('\n');
 
-    // Cooldown timer
+    setEmailBody(
+      `Sveiki,\n\nInformuojame, kad ${dateDisplay} bus paimti šie mėginiai:\n\n${sampleLines}\n\nPagarbiai/Kind regards,\nRenata Bernotienė\nLogistikos administratorė\nUAB "Baltijos javai"\nTel. Nr.: +37069858747\nEmail.: info@baltijosjavai.lt`
+    );
+  }, [state.selectedSamples, state.selectedScenario, state.pickupDate]);
+
+  // Cooldown timer (run once on mount)
+  useEffect(() => {
     const readyAt = Date.now() + 5000;
     cooldownRef.current = setInterval(() => {
       const remaining = Math.max(0, Math.ceil((readyAt - Date.now()) / 1000));
@@ -51,7 +62,7 @@ const Step5Email: React.FC = () => {
     return () => {
       if (cooldownRef.current) clearInterval(cooldownRef.current);
     };
-  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  }, []);
 
   const handleDownloadSampleSticker = async () => {
     if (!attachmentsReady) {
