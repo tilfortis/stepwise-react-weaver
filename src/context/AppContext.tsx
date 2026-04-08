@@ -301,13 +301,21 @@ export function AppProvider({ children }: { children: ReactNode }) {
     [dispatch]
   );
 
+  const sampleSeqRef = React.useRef(state.sampleSequence);
+  const sampleYearRef = React.useRef(state.sampleNumberYear);
+  React.useEffect(() => {
+    sampleSeqRef.current = state.sampleSequence;
+    sampleYearRef.current = state.sampleNumberYear;
+  }, [state.sampleSequence, state.sampleNumberYear]);
+
   const nextSampleNumber = useCallback(() => {
-    const seq = state.sampleSequence;
+    const seq = sampleSeqRef.current;
     const padded = String(seq).padStart(3, '0');
-    const num = `BJ ${String(state.sampleNumberYear).padStart(2, '0')} ${padded}`;
+    const num = `BJ ${String(sampleYearRef.current).padStart(2, '0')} ${padded}`;
+    sampleSeqRef.current = seq + 1;
     dispatch({ type: 'INCREMENT_SEQUENCE' });
     return num;
-  }, [state.sampleSequence, state.sampleNumberYear, dispatch]);
+  }, [dispatch]);
 
   const contextValue = React.useMemo(
     () => ({ state, dispatch, customAlert, customConfirm, nextSampleNumber }),
